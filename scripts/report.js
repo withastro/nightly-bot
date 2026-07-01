@@ -7,6 +7,7 @@ await fetchSecurityReports();
 
 async function fetchSecurityReports() {
 	try {
+		console.log('Fetching advisories from the GitHub API...');
 		const response = await fetch(
 			`https://api.github.com/orgs/${ORG}/security-advisories?per_page=100`,
 			{
@@ -15,7 +16,7 @@ async function fetchSecurityReports() {
 					Accept: 'application/vnd.github+json',
 					'X-GitHub-Api-Version': '2022-11-28',
 				},
-			}
+			},
 		);
 
 		if (!response.ok) {
@@ -45,6 +46,10 @@ async function fetchSecurityReports() {
 		if (newReports.length === 0 && needTriage.length === 0 && drafts.length === 0) {
 			console.log('No security advisories to notify about.');
 			return;
+		} else {
+			console.log(
+				`Found advisories: ${newReports.length} new, ${needTriage.length} need triage, ${drafts.length} drafts`,
+			);
 		}
 
 		await notifyDiscord({
@@ -54,23 +59,24 @@ async function fetchSecurityReports() {
 			fields: [
 				{
 					name: 'New reports',
-					value: newReports.length
-						? newReports.map(advisoryListItem).join('\n')
-						: 'No new reports today. ✅',
+					value: newReports.length ? toFieldValue(newReports) : 'No new reports today. ✅',
 				},
 				{
 					name: 'Need triage',
-					value: needTriage.length
-						? needTriage.map(advisoryListItem).join('\n')
-						: 'All reports triaged! ✅',
+					value: needTriage.length ? toFieldValue(needTriage) : 'All reports triaged! ✅',
 				},
 				...(drafts.length
-					? [{ name: 'Unpublished drafts', value: drafts.map(advisoryListItem).join('\n') }]
+					? [
+							{
+								name: 'Unpublished drafts',
+								value: toFieldValue(drafts),
+							},
+						]
 					: []),
 			],
 		});
 	} catch (error) {
-		console.error('Error fetching security reports:', error);
+		console.error(error);
 		await notifyDiscord({
 			title: '⚠️ Security Bulletin Error',
 			description:
@@ -90,7 +96,8 @@ export async function notifyDiscord(options) {
 	if (!DISCORD_WEBHOOK) {
 		throw new Error('DISCORD_WEBHOOK environment variable not defined.');
 	}
-	await fetch(DISCORD_WEBHOOK, {
+	console.log('Sending Discord notification...');
+	const response = await fetch(DISCORD_WEBHOOK, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(
@@ -108,15 +115,44 @@ export async function notifyDiscord(options) {
 						fields: options.fields ?? [],
 					},
 				],
-			})
+			}),
 		),
 	});
+	if (!response.ok) {
+		throw new Error(
+			`Failed to send Discord notification: ${response.status} ${response.statusText}`,
+		);
+	}
+	console.log('Discord notification sent successfully.');
+}
+
+/**
+ * Format a list of security advisories as a single string suitable for a Discord embed field value.
+ * @param {PartialGitHubSecurityAdvisory[]} advisories
+ * @returns {string}
+ */
+function toFieldValue(advisories) {
+	let truncated = 0;
+	let list = advisories.map(advisoryListItem).reduce((acc, curr) => {
+		const result = acc + '\n' + curr;
+		// Discord has a 1024 character limit for field values, so we truncate if necessary.
+		// We use 1000 to leave some buffer for the "and X more" footer.
+		if (result.length > 1000) {
+			truncated++;
+			return acc;
+		}
+		return result;
+	}, '');
+	if (truncated > 0) {
+		list += `\n...and ${truncated} more.`;
+	}
+	return list;
 }
 
 /**
  * Format a security advisory as a markdown list item.
  * @param {PartialGitHubSecurityAdvisory} advisory
- * @returns
+ * @returns {string}
  */
 function advisoryListItem({ severity, summary, html_url }) {
 	return `- ${severityEmoji(severity)} [${summary}](<${html_url}>)`;
