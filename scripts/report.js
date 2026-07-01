@@ -59,18 +59,19 @@ async function fetchSecurityReports() {
 			fields: [
 				{
 					name: 'New reports',
-					value: newReports.length
-						? newReports.map(advisoryListItem).join('\n')
-						: 'No new reports today. ✅',
+					value: newReports.length ? toFieldValue(newReports) : 'No new reports today. ✅',
 				},
 				{
 					name: 'Need triage',
-					value: needTriage.length
-						? needTriage.map(advisoryListItem).join('\n')
-						: 'All reports triaged! ✅',
+					value: needTriage.length ? toFieldValue(needTriage) : 'All reports triaged! ✅',
 				},
 				...(drafts.length
-					? [{ name: 'Unpublished drafts', value: drafts.map(advisoryListItem).join('\n') }]
+					? [
+							{
+								name: 'Unpublished drafts',
+								value: toFieldValue(drafts),
+							},
+						]
 					: []),
 			],
 		});
@@ -126,9 +127,32 @@ export async function notifyDiscord(options) {
 }
 
 /**
+ * Format a list of security advisories as a single string suitable for a Discord embed field value.
+ * @param {PartialGitHubSecurityAdvisory[]} advisories
+ * @returns {string}
+ */
+function toFieldValue(advisories) {
+	let truncated = 0;
+	let list = advisories.map(advisoryListItem).reduce((acc, curr) => {
+		const result = acc + '\n' + curr;
+		// Discord has a 1024 character limit for field values, so we truncate if necessary.
+		// We use 1000 to leave some buffer for the "and X more" footer.
+		if (result.length > 1000) {
+			truncated++;
+			return acc;
+		}
+		return result;
+	}, '');
+	if (truncated > 0) {
+		list += `\n...and ${truncated} more.`;
+	}
+	return list;
+}
+
+/**
  * Format a security advisory as a markdown list item.
  * @param {PartialGitHubSecurityAdvisory} advisory
- * @returns
+ * @returns {string}
  */
 function advisoryListItem({ severity, summary, html_url }) {
 	return `- ${severityEmoji(severity)} [${summary}](<${html_url}>)`;
