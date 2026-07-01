@@ -7,6 +7,7 @@ await fetchSecurityReports();
 
 async function fetchSecurityReports() {
 	try {
+		console.log('Fetching advisories from the GitHub API...');
 		const response = await fetch(
 			`https://api.github.com/orgs/${ORG}/security-advisories?per_page=100`,
 			{
@@ -74,7 +75,7 @@ async function fetchSecurityReports() {
 			],
 		});
 	} catch (error) {
-		console.error('Error fetching security reports:', error);
+		console.error(error);
 		await notifyDiscord({
 			title: '⚠️ Security Bulletin Error',
 			description:
@@ -116,12 +117,12 @@ export async function notifyDiscord(options) {
 			}),
 		),
 	});
-	console.log('Discord notification sent.');
 	if (!response.ok) {
 		throw new Error(
 			`Failed to send Discord notification: ${response.status} ${response.statusText}`,
 		);
 	}
+	console.log('Discord notification sent successfully.');
 }
 
 /**
