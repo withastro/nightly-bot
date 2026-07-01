@@ -15,7 +15,7 @@ async function fetchSecurityReports() {
 					Accept: 'application/vnd.github+json',
 					'X-GitHub-Api-Version': '2022-11-28',
 				},
-			}
+			},
 		);
 
 		if (!response.ok) {
@@ -45,6 +45,10 @@ async function fetchSecurityReports() {
 		if (newReports.length === 0 && needTriage.length === 0 && drafts.length === 0) {
 			console.log('No security advisories to notify about.');
 			return;
+		} else {
+			console.log(
+				`Found advisories: ${newReports.length} new, ${needTriage.length} need triage, ${drafts.length} drafts`,
+			);
 		}
 
 		await notifyDiscord({
@@ -90,7 +94,8 @@ export async function notifyDiscord(options) {
 	if (!DISCORD_WEBHOOK) {
 		throw new Error('DISCORD_WEBHOOK environment variable not defined.');
 	}
-	await fetch(DISCORD_WEBHOOK, {
+	console.log('Sending Discord notification...');
+	const response = await fetch(DISCORD_WEBHOOK, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(
@@ -108,9 +113,15 @@ export async function notifyDiscord(options) {
 						fields: options.fields ?? [],
 					},
 				],
-			})
+			}),
 		),
 	});
+	console.log('Discord notification sent.');
+	if (!response.ok) {
+		throw new Error(
+			`Failed to send Discord notification: ${response.status} ${response.statusText}`,
+		);
+	}
 }
 
 /**
