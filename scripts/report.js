@@ -3,7 +3,7 @@
 const ORG = 'withastro';
 const HOURS_25 = 25 * 60 * 60 * 1000;
 
-fetchSecurityReports();
+await fetchSecurityReports();
 
 async function fetchSecurityReports() {
 	try {
